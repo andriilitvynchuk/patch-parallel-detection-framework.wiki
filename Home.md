@@ -1,1 +1,1 @@
-Welcome to the patch-parallel-detection-framework wiki!
+It is a documentation of the Parallel Patch-Detection Framework. It contains the pipeline's general architecture for detecting military objects on the video and some documentation for maintenance and further pipeline expansion.
