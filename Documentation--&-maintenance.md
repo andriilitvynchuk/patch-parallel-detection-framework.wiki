@@ -63,3 +63,32 @@ Here you can see `batch_keys` instead of `unbatch_keys`. It works exactly the op
 
 ### [SimpleDeepModel](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_deep_model.py)
 We can test different models which have different implementations but we want 1 interface. This class provides this interface. It has a bunch of methods and implements that can simplify life: loading main staff from config, and doing GPU & CPU preprocessing. You need to implement additional config loading, `_load_model` and `forward_batch` methods. Here is a great implementation for [YoloV5Model](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/yolov5.py).
+
+## [Hydra](https://hydra.cc/docs/intro/) config system
+For the main config system, I have chosen `Hydra`:
+1. We can split the config parts into subconfigs which significantly improves readability and easiness of maintenance. Each config section is represented as a folder which brings the structure.
+2. We can inherit base configs and change only some parts of it which will be highlighted and well understood not only by the creator. No need for additional `diff` tools.
+3. We can change parts of the config on the fly via `CLI`. No need for an additional `argparser` or the creation of a separate config for fast check.
+
+Possibility for this pipeline:
+```
+python -m dronedet.run
+python -m dronedet.run detector=retinanet # changing complete section of config. In this case: change the model
+python -m dronedet.run detector.params.device=cpu # changing particular settings on the fly without argparse
+python -m dronedet.run cameras="[video, video2]" # combining different cameras on the fly
+```
+Also, I can inherit the config. Assuming I create `inherit.yaml` in the `dronedet/conf` folder:
+```
+defaults:
+  - config
+  - _self_
+
+detector:
+    params:
+        device: cpu
+````
+This config inherits the main config and changes the device. Now the effect will be the same for those 2 strings:
+```
+python -m dronedet.run detector.params.device=cpu
+python -m dronedet.run --config-name inherit
+```
