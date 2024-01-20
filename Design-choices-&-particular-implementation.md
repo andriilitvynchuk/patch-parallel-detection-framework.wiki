@@ -6,3 +6,11 @@ The general pipeline logic is to parallelize everything we can so the final spee
 4. For CPU operations `SimpleRunnerManager` is specifically designed. It manages B processes (where B is the same as a number of cameras and our batch). For example, if we want to send batched images `(B, C, H, W)` from `SimpleRunner` to `SimpleRunnerManager` then each process inside will get the `(C, H, W)` image. That's where comes the neat part: we need to **carefully** set up the pipes for `SimpleRunnerManager` and watch out that no GPU tensor is sent to each subprocess. It can **blow up** the GPU because if the subprocess receives a GPU tensor it needs to initialize CUDA which takes VRAM.
 5. We define the whole pipeline one time on the [initializing](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/run.py#L24) part. We set up all the data flow from producers to processing nodes and pure consumers (usually final nodes that visualize things / send events)
 6. Shared memory for everything we can. It is mandatory to use it for images in GPU memory, without it the pipeline becomes too slow. `PyTorch` has it implemented for GPU tensors, for CPU tensors we can use the `shared_memory` library (Python <3.8) or shared memory built-in (Python >=3.8).
+
+
+## Particular implementation
+### ReadImagesToBatchRunner
+We read the images with OpenCV right now though it can be done with `TensorStream` which is much faster. The image from each camera is read in the thread, for videos we process each frame, and for stream - the latest accessible. If the connection with the video/camera breaks we try to reconnect it once per `reconnect_time`. We batch the images and send them to GPU and CPU shared memory. Then we cut the image into `N`crops to process high-resolution images (objects are small).
+ ### DetectionBatchRunner
+We get GPU tensors from `ReadImagesToBatchRunner`, filter out black images (from broken connections), and "lazy" cameras (no predictions lead to defining the cameras as blank for next `lazy_mode_time` seconds). We run detection per each crop, then use `crop_meta` to merge them back into big image. The detector is `YoloV5` which was trained on 8 classes.
+### TrackerRunnerManager
