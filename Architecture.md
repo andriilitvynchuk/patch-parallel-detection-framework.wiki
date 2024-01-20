@@ -1,0 +1,1 @@
+Here is the general architecture of this pipeline
