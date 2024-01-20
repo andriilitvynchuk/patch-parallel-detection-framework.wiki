@@ -1,3 +1,38 @@
-I want to discuss deeper `SimpleRunner`, `SimpleRunnerManager`, `SimplePipeline` and `SimpleDeepModel`. Generally, you don't need to read the code of them, you just need to know which methods to implement.
+I want to discuss deeper `SimpleRunner`, `SimpleRunnerManager`, `SimplePipeline`, and `SimpleDeepModel`. Generally, you don't need to read the code of them, you just need to know which methods to implement.
 ## [SimpleRunner](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_runner.py)
-The `SimpleRunner` separates process(es) that receive something, process it, and send result to the next Runners. It has parents from whom it RECEIVES information (`_receive_from_parents`). Also, it has children which it SENDS data that it has (`_send_to_children`). Each Runner implements the interface which defines how it wants other runners to connect with them (`_create_connector`) and how to send information to the other Runners (`send_data_to_connector`) to make it independent from each other. In most cases, you will only need to add params loading from config and define `_init_run` and `_process` functions. If you want to create your own type of Runner you can look at implementation of RunnerManager as example of extending functionality. Here is the good example of `Runner` [implementation](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/detection_batch_runner.py).
+The `SimpleRunner` separates process(es) that receive something, process it and send the result to the next Runners. It has parents from whom it RECEIVES information (`_receive_from_parents`). Also, it has children who send data that it has (`_send_to_children`). Each Runner implements the interface which defines how it wants other runners to connect with them (`_create_connector`) and how to send information to the other Runners (`send_data_to_connector`) to make it independent from each other. In most cases, you will only need to add params loading from config and define `_init_run` and `_process` functions. If you want to create your type of Runner you can look at the implementation of RunnerManager as an example of extending functionality. Here is a good example of `Runner` [implementation](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/detection_batch_runner.py).
+
+## [SimpleRunnerManager](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_runner_manager.py)
+The main idea of `RunnerManager` is to work with cameras in parallel. (e.g. Runner is mostly used for BATCH work - models inference, getting images from the camera, but after models inference, we need to do tracking, events checking, and visualization and it all can be optimized to run in parallel per each camera. This manager runs several mini-runners inside of it (number of mini-runners == number of cameras). It implements senders and receivers for connecting with Runner or another RunnerManager. The methods are the same as in SimpleRunner, the main difference is that some methods have extra "camera_index" param. Again, you don't need to change anything but reading data from configs, `_init_run`, `_process`, and `_get_number_of_mini_runners` methods. Here is a good example of `RunnerManager` [implementation](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/tracker_runner_manager.py).
+
+### [SimplePipeline](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_pipeline.py)
+It is very simple, here we connect all our nodes. We need to implement `__init__` and `connect_runners` methods. Let's look at our implementation of the pipeline:
+```
+class DroneDetPipeline(SimplePipeline):
+    def __init__(self, config: Dict[str, Any]):
+        self.read_images_to_batch_runner = ReadImagesToBatchRunner(config=config["read_images"], global_config=config)
+        self.detection_batch_runner = DetectionBatchRunner(config=config["detector"], global_config=config)
+        self.tracker_runner_manager = TrackerRunnerManager(config=config["tracker"], global_config=config)
+        self.visualization_runner_manager = VisualizationRunnerManager(
+            config=config["visualization"], global_config=config
+        )
+
+    def connect_runners(self) -> None:
+        self.read_images_to_batch_runner.add_child(
+            self.detection_batch_runner, dict_keys=["images_gpu", "meta", "crop_meta"]
+        )
+        self.read_images_to_batch_runner.add_child(
+            self.visualization_runner_manager, dict_keys=["images_cpu", "meta"], unbatch_keys=["images_cpu", "meta"]
+        )
+        self.detection_batch_runner.add_child(
+            self.tracker_runner_manager, dict_keys=["bboxes"], unbatch_keys=["bboxes"]
+        )
+        self.tracker_runner_manager.add_child(self.visualization_runner_manager, dict_keys=["bboxes_with_tracks"])
+
+def run(cfg: DictConfig) -> None:
+    print(OmegaConf.to_yaml(cfg))
+    pipeline = DroneDetPipeline(config=cfg)  # type: ignore
+    pipeline.connect_runners()
+    pipeline.start()
+    pipeline.join()
+```
