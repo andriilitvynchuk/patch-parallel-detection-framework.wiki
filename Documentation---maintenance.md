@@ -5,7 +5,7 @@ The `SimpleRunner` separates process(es) that receive something, process it and 
 ## [SimpleRunnerManager](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_runner_manager.py)
 The main idea of `RunnerManager` is to work with cameras in parallel. (e.g. Runner is mostly used for BATCH work - models inference, getting images from the camera, but after models inference, we need to do tracking, events checking, and visualization and it all can be optimized to run in parallel per each camera. This manager runs several mini-runners inside of it (number of mini-runners == number of cameras). It implements senders and receivers for connecting with Runner or another RunnerManager. The methods are the same as in SimpleRunner, the main difference is that some methods have extra "camera_index" param. Again, you don't need to change anything but reading data from configs, `_init_run`, `_process`, and `_get_number_of_mini_runners` methods. Here is a good example of `RunnerManager` [implementation](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/tracker_runner_manager.py).
 
-### [SimplePipeline](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_pipeline.py)
+## [SimplePipeline](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_pipeline.py)
 It is very simple, here we connect all our nodes. We need to implement `__init__` and `connect_runners` methods. Let's look at our implementation of the pipeline:
 ```
 class DroneDetPipeline(SimplePipeline):
@@ -36,3 +36,23 @@ def run(cfg: DictConfig) -> None:
     pipeline.start()
     pipeline.join()
 ```
+We have different connections here:
+1. `SimpleRunner` to `SimpleRunner`: 
+```
+self.read_images_to_batch_runner.add_child(
+            self.detection_batch_runner, dict_keys=["images_gpu", "meta", "crop_meta"]
+        )
+```
+It is the simplest connection. Here we define `dict_keys` which we want to send from `read_images_to_batch_runner` to `detection_batch_runner`.
+2. `SimpleRunner` to `SimpleRunnerManager`:
+```
+self.detection_batch_runner.add_child(
+            self.tracker_runner_manager, dict_keys=["bboxes"], unbatch_keys=["bboxes"]
+        )
+```
+Here we additionally specify that we want `bboxes` to be unbatched.
+3. `SimpleRunnerManager` to `SimpleRunner`. We don't have it there but it is as simple as previous ones. Let's assume we want to send something from a tracking back to the detection node.
+````
+self.tracker_runner_manager.add_child(self.detection_batch_runner, dict_keys=["bboxes_with_tracks"], batch_keys=["bboxes_with_tracks"])
+```
+Here you can see `batch_keys` instead of `unbatch_keys`. It works exactly the opposite way: we collect `bboxes` from each camera and batch it for the `SimpleRunner`.
