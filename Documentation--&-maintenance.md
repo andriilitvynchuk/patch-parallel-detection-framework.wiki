@@ -1,11 +1,12 @@
 I want to discuss deeper `SimpleRunner`, `SimpleRunnerManager`, `SimplePipeline`, and `SimpleDeepModel`. Generally, you don't need to read the code of them, you just need to know which methods to implement.
-## [SimpleRunner](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_runner.py)
+## Base classes description
+### [SimpleRunner](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_runner.py)
 The `SimpleRunner` separates process(es) that receive something, process it and send the result to the next Runners. It has parents from whom it RECEIVES information (`_receive_from_parents`). Also, it has children who send data that it has (`_send_to_children`). Each Runner implements the interface which defines how it wants other runners to connect with them (`_create_connector`) and how to send information to the other Runners (`send_data_to_connector`) to make it independent from each other. In most cases, you will only need to add params loading from config and define `_init_run` and `_process` functions. If you want to create your type of Runner you can look at the implementation of RunnerManager as an example of extending functionality. Here is a good example of `Runner` [implementation](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/detection_batch_runner.py).
 
-## [SimpleRunnerManager](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_runner_manager.py)
+### [SimpleRunnerManager](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_runner_manager.py)
 The main idea of `RunnerManager` is to work with cameras in parallel. (e.g. Runner is mostly used for BATCH work - models inference, getting images from the camera, but after models inference, we need to do tracking, events checking, and visualization and it all can be optimized to run in parallel per each camera. This manager runs several mini-runners inside of it (number of mini-runners == number of cameras). It implements senders and receivers for connecting with Runner or another RunnerManager. The methods are the same as in SimpleRunner, the main difference is that some methods have extra "camera_index" param. Again, you don't need to change anything but reading data from configs, `_init_run`, `_process`, and `_get_number_of_mini_runners` methods. Here is a good example of `RunnerManager` [implementation](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/tracker_runner_manager.py).
 
-## [SimplePipeline](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_pipeline.py)
+### [SimplePipeline](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_pipeline.py)
 It is very simple, here we connect all our nodes. We need to implement `__init__` and `connect_runners` methods. Let's look at our implementation of the pipeline:
 ```
 class DroneDetPipeline(SimplePipeline):
@@ -60,5 +61,5 @@ self.tracker_runner_manager.add_child(self.detection_batch_runner, dict_keys=["b
 Here you can see `batch_keys` instead of `unbatch_keys`. It works exactly the opposite way: we collect `bboxes` from each camera and batch it for the `SimpleRunner`.
 
 
-## [SimpleDeepModel](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_deep_model.py)
+### [SimpleDeepModel](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_deep_model.py)
 We can test different models which have different implementations but we want 1 interface. This class provides this interface. It has a bunch of methods and implements that can simplify life: loading main staff from config, and doing GPU & CPU preprocessing. You need to implement additional config loading, `_load_model` and `forward_batch` methods. Here is a great implementation for [YoloV5Model](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/yolov5.py).
