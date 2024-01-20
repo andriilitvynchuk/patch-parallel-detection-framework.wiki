@@ -44,6 +44,7 @@ self.read_images_to_batch_runner.add_child(
         )
 ```
 It is the simplest connection. Here we define `dict_keys` which we want to send from `read_images_to_batch_runner` to `detection_batch_runner`.
+
 2. `SimpleRunner` to `SimpleRunnerManager`:
 ```
 self.detection_batch_runner.add_child(
@@ -51,8 +52,13 @@ self.detection_batch_runner.add_child(
         )
 ```
 Here we additionally specify that we want `bboxes` to be unbatched.
+
 3. `SimpleRunnerManager` to `SimpleRunner`. We don't have it there but it is as simple as previous ones. Let's assume we want to send something from a tracking back to the detection node.
-````
+```
 self.tracker_runner_manager.add_child(self.detection_batch_runner, dict_keys=["bboxes_with_tracks"], batch_keys=["bboxes_with_tracks"])
 ```
 Here you can see `batch_keys` instead of `unbatch_keys`. It works exactly the opposite way: we collect `bboxes` from each camera and batch it for the `SimpleRunner`.
+
+
+## [SimpleDeepModel](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/base/simple_deep_model.py)
+We can test different models which have different implementations but we want 1 interface. This class provides this interface. It has a bunch of methods and implements that can simplify life: loading main staff from config, and doing GPU & CPU preprocessing. You need to implement additional config loading, `_load_model` and `forward_batch` methods. Here is a great implementation for [YoloV5Model](https://github.com/litvinich/patch-parallel-detection-framework/blob/master/dronedet/models/yolov5.py).
