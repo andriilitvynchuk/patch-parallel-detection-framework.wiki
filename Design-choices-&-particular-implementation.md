@@ -12,5 +12,8 @@ The general pipeline logic is to parallelize everything we can so the final spee
 ### ReadImagesToBatchRunner
 We read the images with OpenCV right now though it can be done with `TensorStream` which is much faster. The image from each camera is read in the thread, for videos we process each frame, and for stream - the latest accessible. If the connection with the video/camera breaks we try to reconnect it once per `reconnect_time`. We batch the images and send them to GPU and CPU shared memory. Then we cut the image into `N`crops to process high-resolution images (objects are small).
  ### DetectionBatchRunner
-We get GPU tensors from `ReadImagesToBatchRunner`, filter out black images (from broken connections), and "lazy" cameras (no predictions lead to defining the cameras as blank for next `lazy_mode_time` seconds). We run detection per each crop, then use `crop_meta` to merge them back into big image. The detector is `YoloV5` which was trained on 8 classes.
+We get GPU tensors from `ReadImagesToBatchRunner`, filter out black images (from broken connections), and "lazy" cameras (no predictions lead to defining the cameras as blank for next `lazy_mode_time` seconds). We run detection per each crop, then use `crop_meta` to merge them back into the big image. The detector is `YoloV5` which was trained on 8 classes.
 ### TrackerRunnerManager
+Each process uses a SORT algorithm for the tracking of the objects. We add `track` to `bboxes` and using tracks we can also smooth the label for each box for precise predictions. Smoothing is just the median(predictions) for last `buffer_size` observations.
+### VisualizationRunnerManager
+Each process takes `bboxes_with_tracks` and `images_cpu` (unbatched to a single object for each process) and draws the bbox with the color of the class + track on top of the image. Then we can write it to the video if the option is specified.
